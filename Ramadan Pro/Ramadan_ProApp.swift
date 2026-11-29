@@ -108,7 +108,6 @@ struct RootRouterView: View {
     @EnvironmentObject var authService: FirebaseAuthService
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var revenueCatService = RevenueCatService.shared
-    @ObservedObject private var challengeService = ChallengeService.shared
 
     @AppStorage(AppConstants.UserDefaultsKeys.isSubscribed) private var isSubscribed: Bool = false
 
@@ -137,10 +136,6 @@ struct RootRouterView: View {
                 replayVerificationView
             } else if hasSubscription {
                 MainTabView()
-                    .environmentObject(appState)
-            } else if authService.isAuthenticated && appState.onboardingComplete && challengeService.isEnrolled {
-                // Free tier: joined the Ramadan Ready challenge without a subscription.
-                ChallengeFreeHomeView()
                     .environmentObject(appState)
             } else if authService.isAuthenticated && appState.onboardingComplete {
                 SLPaywallScreen(vm: OnboardingFlowViewModel())

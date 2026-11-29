@@ -2,9 +2,8 @@
 //  RamadanChallengeViews.swift
 //  Ramadan Pro
 //
-//  UI for the free 90-Day Ramadan Ready challenge: the Home card, the
-//  details sheet (progress, invite link, rewards, rules) and the free home
-//  screen for people who joined without a subscription.
+//  UI for the 90-Day Ramadan Ready challenge: the Home card and the
+//  details sheet (progress, invite link, rewards, rules).
 //
 
 import SwiftUI
@@ -37,7 +36,7 @@ struct RamadanChallengeCard: View {
                     Text(headline)
                         .font(.system(size: 14))
                         .foregroundColor(AppColors.slTextSecondary)
-                    Text(L10n.text("Join free"))
+                    Text(L10n.text("Join the challenge"))
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(.white)
                         .padding(.vertical, 10)
@@ -149,7 +148,7 @@ struct RamadanChallengeSheet: View {
             Text(L10n.text("Be Ramadan ready in 90 days"))
                 .font(.system(size: 24, weight: .bold))
                 .foregroundColor(AppColors.slTextPrimary)
-            Text(L10n.text("Pray all five prayers on time every day from 10 November to 7 February, starting with Fajr. Free to join. No purchase needed."))
+            Text(L10n.text("Pray all five prayers on time every day from 10 November to 7 February, starting with Fajr."))
                 .font(.system(size: 15))
                 .foregroundColor(AppColors.slTextSecondary)
             if let count = challenge.globalJoinedCount, count > 0 {
@@ -167,7 +166,7 @@ struct RamadanChallengeSheet: View {
             } label: {
                 HStack {
                     if challenge.isJoining { ProgressView().tint(.white) }
-                    Text(L10n.text("Join the challenge free"))
+                    Text(L10n.text("Join the challenge"))
                         .font(.system(size: 16, weight: .semibold))
                 }
                 .foregroundColor(.white)
@@ -210,7 +209,7 @@ struct RamadanChallengeSheet: View {
                 .font(.system(size: 14))
                 .foregroundColor(AppColors.slTextSecondary)
             if let url = RamadanChallenge.inviteURL(for: enrollment.code) {
-                let message = L10n.format("I'm getting Ramadan ready in 90 days. Join me free: %@ %@", url.absoluteString, RamadanChallenge.hashtag)
+                let message = L10n.format("I'm getting Ramadan ready in 90 days. Join me: %@ %@", url.absoluteString, RamadanChallenge.hashtag)
                 if let shareImage {
                     ShareLink(item: shareImage,
                               subject: Text(L10n.text("Join me in the Ramadan Ready challenge")),
@@ -274,7 +273,7 @@ struct RamadanChallengeSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Link(L10n.text("Official rules"), destination: RamadanChallenge.rulesURL)
                 .font(.system(size: 15, weight: .semibold))
-            Text(L10n.text("Free to join. No purchase necessary, and a purchase does not improve your chances. Apple is not a sponsor of, and is not involved in, this challenge."))
+            Text(L10n.text("Apple is not a sponsor of, and is not involved in, this challenge."))
                 .font(.system(size: 12))
                 .foregroundColor(AppColors.slTextSecondary)
         }
@@ -335,113 +334,5 @@ struct ChallengeShareCard: View {
         .background(
             LinearGradient(colors: [Color(hex: "#0F3D2E"), Color(hex: "#071A14")], startPoint: .top, endPoint: .bottom)
         )
-    }
-}
-
-// MARK: - Free home (joined the challenge without a subscription)
-
-struct ChallengeFreeHomeView: View {
-    @ObservedObject private var prayerLog = PrayerLogViewModel.shared
-    @StateObject private var prayerTimes = PrayerTimesViewModel()
-    @State private var selectedPrayer: PrayerName?
-    @State private var showPaywall = false
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(L10n.text("Today's prayers"))
-                    .font(.system(size: 26, weight: .bold))
-                    .foregroundColor(AppColors.slTextPrimary)
-                RamadanChallengeCard()
-                VStack(spacing: 0) {
-                    ForEach(PrayerName.allCases) { prayer in
-                        prayerRow(prayer)
-                        if prayer != .isha { Divider() }
-                    }
-                }
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-                upgradeCard
-            }
-            .padding(20)
-        }
-        .background(AppColors.slCream.ignoresSafeArea())
-        .task {
-            await prayerTimes.loadPrayerTimes()
-            await prayerLog.load()
-            await ChallengeService.shared.refreshCounts()
-        }
-        .sheet(item: $selectedPrayer) { prayer in
-            SLPrayerConfirmationSheet(
-                prayer: prayer,
-                onConfirm: {
-                    Task {
-                        await prayerLog.confirmPrayer(prayer)
-                        selectedPrayer = nil
-                    }
-                },
-                onDismiss: { selectedPrayer = nil }
-            )
-        }
-        .fullScreenCover(isPresented: $showPaywall) {
-            SLPaywallScreen(vm: OnboardingFlowViewModel(), onExit: { showPaywall = false })
-        }
-    }
-
-    private func prayerRow(_ prayer: PrayerName) -> some View {
-        let done = prayerLog.todayLog.isConfirmed(prayer)
-        return Button {
-            if !done { selectedPrayer = prayer }
-        } label: {
-            HStack {
-                Text(prayer.emoji)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(L10n.text(prayer.displayName))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundColor(AppColors.slTextPrimary)
-                    if let time = prayerTimes.activeSchedule?.challengeTime(for: prayer) {
-                        Text(time, style: .time)
-                            .font(.system(size: 13))
-                            .foregroundColor(AppColors.slTextSecondary)
-                    }
-                }
-                Spacer()
-                Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 22))
-                    .foregroundColor(done ? AppColors.slGreen : AppColors.slBorderDefault)
-            }
-            .padding(16)
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var upgradeCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(L10n.text("Never sleep through Fajr"))
-                .font(.system(size: 18, weight: .bold))
-            Text(L10n.text("Premium adds the loud adhan alarm that won't stop until you're up, SalahLock, the Quran reader and widgets."))
-                .font(.system(size: 14))
-                .foregroundColor(AppColors.slTextSecondary)
-            Button { showPaywall = true } label: {
-                Text(L10n.text("Unlock premium"))
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .background(AppColors.slGold, in: RoundedRectangle(cornerRadius: 14))
-            }
-        }
-        .padding(16)
-        .background(Color.white, in: RoundedRectangle(cornerRadius: 16))
-    }
-}
-
-extension DailyPrayerSchedule {
-    func challengeTime(for prayer: PrayerName) -> Date? {
-        switch prayer {
-        case .fajr: return fajr
-        case .dhuhr: return dhuhr
-        case .asr: return asr
-        case .maghrib: return maghrib
-        case .isha: return isha
-        }
     }
 }

@@ -6,11 +6,10 @@ Goal: be in the App Store before Day 1 of the 90-Day Ramadan Ready challenge
 
 ## What v1 adds
 
-- **Free challenge tier.** On the paywall, "Not ready to pay? Join the free
-  90-Day Ramadan challenge" joins the challenge without a subscription. Joined,
-  unsubscribed users land on `ChallengeFreeHomeView`: today's five prayers with
-  check-ins, the challenge card, and an "Unlock premium" upsell. Subscribers keep
-  the full app, with the challenge card on Home.
+- **Challenge for subscribers.** The challenge card sits on Home for people with
+  a subscription or trial. There is no free tier: the paywall has no "join
+  free" option and an unsubscribed user always lands on the paywall (removed
+  29 Nov 2026).
 - **Challenge progress** (`Models/RamadanChallenge.swift`): Day X of 90 from
   10 Nov, three 30-day phases, 3 grace days per phase, Bronze/Silver/Ramadan
   Ready tiers. A day counts when all five prayers are confirmed in the existing
