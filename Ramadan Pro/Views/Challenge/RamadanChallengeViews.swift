@@ -249,12 +249,7 @@ struct RamadanChallengeSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(L10n.text("Rewards"))
                 .font(.system(size: 18, weight: .bold))
-            bullet(L10n.text("3 friends join with your link and complete Day 1: 1 month of premium free"))
-            bullet(L10n.text("10 friends join with your link and complete Day 1: 1 year of premium free"))
             bullet(L10n.text("Finish all 90 days: Ramadan Ready badge and a finisher reward"))
-            Text(L10n.text("Rewards are added from early December and count every friend from Day 1."))
-                .font(.system(size: 12))
-                .foregroundColor(AppColors.slTextSecondary)
         }
     }
 

@@ -1460,73 +1460,6 @@ struct SLSocialProofScreen: View {
     }
 }
 
-struct SLTrialOfferScreen: View {
-    @ObservedObject var vm: OnboardingFlowViewModel
-
-    var body: some View {
-        SLScreenContainer(vm: vm, background: AnyView(AppColors.slGreen), showBack: false) {
-            VStack(spacing: 20) {
-                Spacer().frame(height: 40)
-                HStack(spacing: 24) {
-                    VStack {
-                        Image(systemName: "bird.fill")
-                            .font(.system(size: 38))
-                            .foregroundColor(.white)
-                        Text("spiritual peace")
-                            .font(.system(size: 13, weight: .medium))
-                            .padding(8)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.14)))
-                    }
-                    Text("VS")
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundColor(.white)
-                    VStack {
-                        Image(systemName: "cup.and.saucer.fill")
-                            .font(.system(size: 38))
-                            .foregroundColor(.white)
-                        Text("one coffee a month")
-                            .font(.system(size: 13, weight: .medium))
-                            .padding(8)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.14)))
-                    }
-                }
-                (
-                    Text("SalahAlarm Is ").foregroundColor(.white)
-                    + Text("Free").foregroundColor(AppColors.slGold)
-                    + Text(" for You to Try.").foregroundColor(.white)
-                )
-                .font(.system(size: 24, weight: .bold))
-                .multilineTextAlignment(.center)
-                Text("we built SalahAlarm to solve the problem\nevery Muslim knows but rarely talks about —\n\nthe alarm that gets silenced.\nthe prayer that gets delayed.\nthe habit that never quite forms.\n\na few minutes of real discipline each day\nchanges everything.")
-                    .font(.system(size: 15))
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.white)
-                Text("simple pricing policy")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(AppColors.slGold)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 14).fill(AppColors.slCream))
-                Text("we depend on support from Muslims like you\nto keep building tools that put prayer first.")
-                    .font(.system(size: 15))
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(.white)
-                Spacer()
-                Button(action: { vm.advance() }) {
-                    Text("sounds good →")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(AppColors.slGreen)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 56)
-                        .background(RoundedRectangle(cornerRadius: 16).fill(Color.white))
-                }
-                .padding(.bottom, 24)
-            }
-            .padding(.horizontal, 24)
-        }
-    }
-}
-
 struct SLReminderScreen: View {
     @ObservedObject var vm: OnboardingFlowViewModel
 
@@ -1561,7 +1494,6 @@ struct SLPaywallScreen: View {
     @EnvironmentObject private var appState: AppState
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var subscriptionVM = SubscriptionViewModel()
-    @ObservedObject private var trialService = RevenueCatService.shared
     @State private var selectedPlan: SubscriptionPlanType?
     @State private var errorMessage: String?
     @State private var hasAttemptedLoad = false
@@ -1579,16 +1511,11 @@ struct SLPaywallScreen: View {
     @State private var discountExitAction = "no_thanks"
     @State private var purchaseTaskRunning = false
     @State private var submittedExitReason = "not_provided"
-    @State private var showTrialOffer = false
-    @State private var isCheckingTrial = false
-    @State private var hasCheckedTrialForThisVisit = false
-    @State private var presentedTrialPlan: SubscriptionPlanDetails?
-    @State private var trialTrigger = "discount_offer_declined"
     @State private var feedbackOfferStage = "final_discount"
 
     private var currentOfferStage: String {
         if showExitFeedback { return feedbackOfferStage }
-        return showTrialOffer || isCheckingTrial ? "final_trial" : (showWinBackModal ? "final_discount" : "main")
+        return showWinBackModal ? "final_discount" : "main"
     }
 
     private func paywallContext(stage: String = "main") -> [String: Any] {
@@ -1597,7 +1524,7 @@ struct SLPaywallScreen: View {
          "paywall_placement": onExit == nil ? "post_onboarding" : "feature_gate",
          "offer_stage": stage,
          "final_offer_shown": hasShownWinBackOfferForThisVisit,
-         "offer_product_id": stage == "final_trial" ? (presentedTrialPlan?.productId ?? "") : (stage == "final_discount" ? (discountedYearlyPlanDetails?.productId ?? "") : (selectedPlanDetails?.productId ?? "")),
+         "offer_product_id": stage == "final_discount" ? (discountedYearlyPlanDetails?.productId ?? "") : (selectedPlanDetails?.productId ?? ""),
          "had_purchase_attempt": hasAttemptedPurchase,
          "last_checkout_outcome": lastCheckoutOutcome]
     }
@@ -1647,10 +1574,10 @@ struct SLPaywallScreen: View {
         return firstStagePlans.first(where: { $0.type == selectedPlan })
     }
 
-    private var paywallTitle: String { "help us keep\nbuilding SalahAlarm" }
+    private var paywallTitle: String { "Never sleep through Fajr again" }
 
     private var ctaTitle: String {
-        subscriptionVM.isProcessingPurchase ? "processing..." : "continue"
+        subscriptionVM.isProcessingPurchase ? "processing..." : "Unlock Salah Alarm"
     }
 
     private var footerCopy: String { "cancel anytime" }
@@ -1705,14 +1632,10 @@ struct SLPaywallScreen: View {
             } else {
                 ZStack {
                     plansStage
-                        .accessibilityHidden(showWinBackModal || showTrialOffer || isCheckingTrial)
+                        .accessibilityHidden(showWinBackModal)
 
                     if showWinBackModal {
                         winBackModalOverlay
-                            .accessibilityHidden(showTrialOffer || isCheckingTrial)
-                    }
-                    if showTrialOffer || isCheckingTrial {
-                        trialOfferOverlay
                     }
                 }
             }
@@ -1775,7 +1698,7 @@ struct SLPaywallScreen: View {
                 .font(.system(size: 24, weight: .bold))
                 .foregroundColor(AppColors.slTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("your subscription supports the app,\nfuture updates, and continued improvements")
+            Text(L10n.text("The adhan alarm that only stops when you get up, SalahLock, the Quran and widgets."))
                 .font(.system(size: 13))
                 .foregroundColor(AppColors.slTextSecondary)
                 .lineSpacing(4)
@@ -2052,7 +1975,8 @@ struct SLPaywallScreen: View {
         FunnelAnalytics.shared.track(.winBackOfferDeclined, properties)
         showWinBackModal = false
         errorMessage = nil
-        presentTrialOffer(trigger: "discount_offer_declined")
+        feedbackOfferStage = "final_discount"
+        showExitFeedback = true
     }
 
     private var exitFeedbackSheet: some View {
@@ -2098,159 +2022,6 @@ struct SLPaywallScreen: View {
     private func finishOfferExit() {
         submitExitFeedback("not_provided")
         exitWithoutPurchase(stage: feedbackOfferStage, action: discountExitAction)
-    }
-
-    /// Shows the seven-day trial once per paywall visit.
-    /// After a declined discount, refusing or missing the trial ends the visit.
-    /// After cancelling Apple's payment sheet on a main plan, the customer
-    /// returns to the plans instead, so a cancel never ends the visit.
-    private func presentTrialOffer(trigger: String) {
-        let endsVisit = trigger != "checkout_cancelled"
-        guard !hasCheckedTrialForThisVisit else {
-            if endsVisit { showExitFeedback = true }
-            return
-        }
-        hasCheckedTrialForThisVisit = true
-        trialTrigger = trigger
-        isCheckingTrial = true
-        Task { @MainActor in
-            let plan = await trialService.refreshAnnualTrialEligibility()
-            isCheckingTrial = false
-            guard let plan else {
-                var properties = paywallContext(stage: "final_trial")
-                properties["unavailable_reason"] = trialService.annualTrialUnavailableReason
-                properties["trigger"] = trigger
-                FunnelAnalytics.shared.track(.trialOfferUnavailable, properties)
-                if endsVisit { showExitFeedback = true }
-                return
-            }
-            presentedTrialPlan = plan
-            showTrialOffer = true
-            var properties = trialContext(plan)
-            properties["trigger"] = trigger
-            FunnelAnalytics.shared.track(.trialOfferShown, properties)
-        }
-    }
-
-    private func trialContext(_ plan: SubscriptionPlanDetails) -> [String: Any] {
-        var properties = paywallContext(stage: "final_trial")
-        properties["trial_days"] = plan.introductoryTrialDays ?? 0
-        properties["auto_renews"] = true
-        properties["plan_id"] = plan.productId ?? ""
-        properties["price_amount"] = plan.price
-        properties["currency"] = plan.currencyCode ?? ""
-        properties["price_billed"] = plan.priceString
-        properties["price_monthly_equivalent"] = plan.formatAmount(plan.price / 12)
-        return properties
-    }
-
-    private func declineTrialOffer() {
-        guard !purchaseTaskRunning, !subscriptionVM.isProcessingPurchase else { return }
-        if let plan = presentedTrialPlan {
-            var properties = trialContext(plan)
-            properties["decline_type"] = "offer_declined"
-            properties["reason_source"] = "not_collected"
-            properties["trigger"] = trialTrigger
-            FunnelAnalytics.shared.track(.trialOfferDeclined, properties)
-        }
-        if trialTrigger == "checkout_cancelled" {
-            showTrialOffer = false
-            errorMessage = nil
-            return
-        }
-        discountExitAction = "trial_no_thanks"
-        feedbackOfferStage = "final_trial"
-        showTrialOffer = false
-        errorMessage = nil
-        showExitFeedback = true
-    }
-
-    private var trialOfferOverlay: some View {
-        ZStack {
-            Color(uiColor: .systemBackground).ignoresSafeArea()
-            if isCheckingTrial {
-                VStack(spacing: 16) {
-                    ProgressView().tint(AppColors.slGreen)
-                    Text(L10n.text("Checking your free trial…")).font(.body)
-                }
-            } else if let plan = presentedTrialPlan {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        HStack {
-                            Spacer()
-                            Button(action: declineTrialOffer) {
-                                Image(systemName: "xmark")
-                                    .font(.body.bold())
-                                    .frame(width: 44, height: 44)
-                            }
-                            .accessibilityLabel(L10n.text("Decline free trial"))
-                            .disabled(purchaseTaskRunning || subscriptionVM.isProcessingPurchase)
-                        }
-                        Image(systemName: "moon.stars.fill")
-                            .font(.largeTitle)
-                            .foregroundStyle(AppColors.slGreen)
-                            .accessibilityHidden(true)
-                        Text(L10n.text("Take the first step, on us."))
-                            .font(.largeTitle.bold())
-                        Text(L10n.text("Enjoy 7 days of SalahAlarm as you build a routine around salah. Start with one prayer, one day at a time."))
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(L10n.text("7 days free")).font(.title.bold())
-                            Text(L10n.text("Then a yearly subscription"))
-                                .font(.headline)
-                            Text(L10n.format("%@ / month equivalent", plan.formatAmount(plan.price / 12)))
-                                .font(.title2.bold())
-                            Text(L10n.format("Billed %@ once a year after your trial.", plan.priceString))
-                                .font(.body.weight(.semibold))
-                            Text(L10n.text("Not a monthly plan. Renews automatically each year unless cancelled. Cancel in App Store subscription settings at least 24 hours before the trial ends to avoid being charged."))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(20)
-                        .background(AppColors.slGreen.opacity(0.07), in: RoundedRectangle(cornerRadius: 24))
-                        .overlay(RoundedRectangle(cornerRadius: 24).stroke(AppColors.slGreen.opacity(0.6)))
-                        Button {
-                            guard !purchaseTaskRunning, !subscriptionVM.isProcessingPurchase else { return }
-                            FunnelAnalytics.shared.track(.trialOfferAccepted, trialContext(plan))
-                            purchase(plan)
-                        } label: {
-                            HStack {
-                                Spacer()
-                                if purchaseTaskRunning { ProgressView().tint(.white) }
-                                Text(L10n.text(purchaseTaskRunning ? "Processing…" : "Start my 7-day free trial"))
-                                    .font(.headline)
-                                Spacer()
-                            }
-                            .padding(.vertical, 17)
-                            .padding(.horizontal, 12)
-                            .foregroundStyle(.white)
-                            .background(AppColors.slGreen, in: RoundedRectangle(cornerRadius: 20))
-                        }
-                        .disabled(purchaseTaskRunning || subscriptionVM.isProcessingPurchase)
-                        if let errorMessage {
-                            Text(L10n.text(errorMessage)).font(.body).foregroundStyle(.secondary)
-                        }
-                        Button(L10n.text("No thanks"), action: declineTrialOffer)
-                            .font(.body)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .disabled(purchaseTaskRunning || subscriptionVM.isProcessingPurchase)
-                        HStack(spacing: 20) {
-                            Button(L10n.text("Restore")) { restorePurchases() }
-                            Button(L10n.text("Privacy")) { openExternalURL("https://ramadan-pro.lovable.app/privacy") }
-                            Button(L10n.text("Terms")) { openExternalURL("https://ramadan-pro.lovable.app/terms") }
-                        }
-                        .font(.subheadline)
-                        .frame(maxWidth: .infinity)
-                        .disabled(purchaseTaskRunning || subscriptionVM.isProcessingPurchase)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(24)
-                }
-                .foregroundStyle(.primary)
-            }
-        }
     }
 
     private var unavailablePlansStage: some View {
@@ -2474,7 +2245,7 @@ struct SLPaywallScreen: View {
         context["plan_last_selected"] = selectedPlan?.rawValue ?? ""
         context["exit_action"] = action
         context["reason_source"] = "not_inferred"
-        if stage == "final_discount" || stage == "final_trial" {
+        if stage == "final_discount" {
             context["decline_reason"] = submittedExitReason
             context["reason_source"] = submittedExitReason == "not_provided" ? "skipped" : "user_reported"
         }
@@ -2511,13 +2282,10 @@ struct SLPaywallScreen: View {
         purchaseTaskRunning = true
         hasAttemptedPurchase = true
         let attemptID = UUID().uuidString
-        let isTrial = plan.productId == RevenueCatService.annualTrialProductIdentifier
-        let stage = isTrial ? "final_trial" : (plan.productId == "yearlydiscounted" ? "final_discount" : "main")
+        let stage = plan.productId == "yearlydiscounted" ? "final_discount" : "main"
         var attemptProperties = paywallContext(stage: stage)
         attemptProperties["purchase_attempt_id"] = attemptID
         attemptProperties["is_final_offer"] = stage != "main"
-        attemptProperties["trial_requested"] = isTrial
-        if isTrial { attemptProperties["trial_days"] = plan.introductoryTrialDays ?? 0 }
         attemptProperties["price_amount"] = plan.price
         attemptProperties["currency"] = plan.currencyCode ?? ""
         attemptProperties["plan_id"] = plan.productId ?? ""
@@ -2542,21 +2310,12 @@ struct SLPaywallScreen: View {
             var resultProperties = attemptProperties
             resultProperties["last_checkout_outcome"] = lastCheckoutOutcome
             if success {
-                let verifiedTrial = trialService.subscriptionStatus.isInTrial
-                resultProperties["subscription_period_type"] = verifiedTrial ? "trial" : "normal"
-                resultProperties["charge_status"] = verifiedTrial ? "free_trial" : "not_reported"
+                resultProperties["subscription_period_type"] = "normal"
+                resultProperties["charge_status"] = "not_reported"
                 Analytics.logEvent("paywall_purchase_success", parameters: parameters)
                 FunnelAnalytics.shared.track(.purchaseCompleted, resultProperties)
-                if verifiedTrial {
-                    var trialProperties = resultProperties
-                    trialProperties["trial_end_at"] = trialService.subscriptionStatus.trialEndDate.map { ISO8601DateFormatter().string(from: $0) } ?? ""
-                    trialProperties["charge_status"] = "free_trial"
-                    FunnelAnalytics.shared.track(.trialStarted, trialProperties)
-                }
-                // A free trial is not paid annual revenue. Report conversion to
-                // paid through verified RevenueCat renewal/webhook events.
-                AppsFlyerService.shared.logEvent(verifiedTrial ? "af_start_trial" : "af_purchase", parameters: [
-                    "af_revenue": verifiedTrial ? 0 : plan.price,
+                AppsFlyerService.shared.logEvent("af_purchase", parameters: [
+                    "af_revenue": plan.price,
                     "af_currency": plan.currencyCode ?? "",
                     "af_content_id": productID,
                     "af_subscription": true
@@ -2592,11 +2351,6 @@ struct SLPaywallScreen: View {
                 subscriptionVM.purchaseErrorProperties.forEach { outcomeParameters[$0.key] = $0.value as NSString }
                 Analytics.logEvent(analyticsEvent, parameters: outcomeParameters)
                 errorMessage = subscriptionVM.lastPurchaseOutcome == .cancelled ? nil : subscriptionVM.errorMessage
-                // Most buyers cancel on Apple's sheet once they see the full charge.
-                // Offer the free week while their intent is highest.
-                if subscriptionVM.lastPurchaseOutcome == .cancelled && stage == "main" {
-                    presentTrialOffer(trigger: "checkout_cancelled")
-                }
             }
         }
     }
@@ -2629,21 +2383,21 @@ struct SLPaywallScreen: View {
     private var premiumFeaturesBlock: some View {
         VStack(spacing: 0) {
             paywallFeatureRow(
-                icon: "crown",
-                title: L10n.text("unlock all premium features"),
-                subtitle: L10n.text("get full access to every tool in SalahAlarm")
+                icon: "alarm",
+                title: L10n.text("An alarm you can't sleep through"),
+                subtitle: L10n.text("It keeps ringing until you scan your prayer mat")
             )
             Divider().padding(.leading, 64)
             paywallFeatureRow(
-                icon: "leaf",
-                title: L10n.text("support future development"),
-                subtitle: L10n.text("your support helps us build new features")
+                icon: "lock",
+                title: L10n.text("SalahLock"),
+                subtitle: L10n.text("Pauses distracting apps until you've prayed")
             )
             Divider().padding(.leading, 64)
             paywallFeatureRow(
-                icon: "heart",
-                title: L10n.text("help us improve the experience"),
-                subtitle: L10n.text("so we can keep making the app better for you")
+                icon: "book",
+                title: L10n.text("Quran, Qibla, streaks and widgets"),
+                subtitle: L10n.text("Everything for your salah in one app")
             )
         }
         .background(RoundedRectangle(cornerRadius: 26).fill(Color.white))
