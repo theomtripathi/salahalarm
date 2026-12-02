@@ -24,6 +24,13 @@ const call = async (path, opts) => {
   return { status: res.status, body: text ? JSON.parse(text) : null, headers: res.headers };
 };
 
+// Buys a yearly plan for this account and waits for the entitlement.
+const payFor = async (token, e) => {
+  const c = await call("/api/checkout", { method: "POST", token, body: { plan: "yearly" }, env: e });
+  backend.pay(c.body.sessionId);
+  await call("/api/entitlement", { token, env: e });
+};
+
 // ---- pricing ---------------------------------------------------------------
 
 test("countries map to price tiers, unknown countries to the middle tier", () => {
@@ -46,11 +53,11 @@ test("a tier without products falls back to t2 then t1", () => {
 });
 
 test("display plans put yearly first with a weekly equivalent", () => {
-  const plans = displayPlans("t3", { trialDays: { yearly: 3 } });
+  const plans = displayPlans("t3");
   assert.equal(plans[0].plan, "yearly");
   assert.equal(plans[0].amount, 19.99);
   assert.equal(plans[0].weeklyEquivalent, 0.38);
-  assert.equal(plans[0].trialDays, 3);
+  assert.equal(plans[0].trialDays, 0);
   assert.equal(plans[1].plan, "weekly");
   assert.equal(plans.length, 2);
 });
@@ -163,9 +170,9 @@ test("a discount link applies its code to the yearly checkout and shows the firs
   assert.equal(discounted(1249, discountFor("COMEBACK33")), 832.58);
 });
 
-test("a trial configured in TRIAL_DAYS is passed to Dodo", async () => {
+test("hard paywall: checkout never asks Dodo for a trial, even if TRIAL_DAYS is set", async () => {
   await call("/api/checkout", { method: "POST", token: idToken(), body: { plan: "yearly" }, env: env({ TRIAL_DAYS: '{"yearly":3}' }) });
-  assert.equal(backend.dodo.created[0].subscription_data.trial_period_days, 3);
+  assert.equal(backend.dodo.created[0].subscription_data, undefined);
 });
 
 test("after paying, entitlement is confirmed with Dodo even before the webhook arrives", async () => {
@@ -185,45 +192,16 @@ test("after paying, entitlement is confirmed with Dodo even before the webhook a
   assert.equal(again.body.alreadyActive, true);
 });
 
-test("closing the discounted offer's checkout leads to the free trial", async () => {
+test("closing the discounted offer's checkout goes back to the paywall, not a trial", async () => {
   await call("/api/checkout", { method: "POST", token: idToken(), body: { plan: "weeklyOffer" }, country: "US" });
   const req = backend.dodo.created[0];
   assert.equal(req.product_cart[0].product_id, "pdt_t1_o");
-  assert.equal(req.cancel_url, "https://salahalarm.com/android/?resume=paywall&exit=trial");
+  assert.equal(req.cancel_url, "https://salahalarm.com/android/?resume=paywall&exit=done");
 });
 
-test("the free trial unlocks the app once per account, and a trial user can still buy", async () => {
-  const token = idToken();
-  let r = await call("/api/trial", { method: "POST", token });
-  assert.equal(r.status, 200);
-  assert.equal(r.body.entitlement.active, true);
-  assert.equal(r.body.entitlement.status, "trial");
-  const days = (Date.parse(r.body.entitlement.accessUntil) - Date.now()) / 86400000;
-  assert.ok(days > 6.9 && days <= 7, String(days));
-
-  r = await call("/api/trial", { method: "POST", token });
-  assert.equal(r.body.alreadyActive, true);
-
-  // Expired trial: no second trial
-  backend.docs.get("entitlements/user-1").accessUntil = new Date(Date.now() - 1000).toISOString();
-  r = await call("/api/entitlement", { token });
-  assert.equal(r.body.entitlement.active, false);
-  r = await call("/api/trial", { method: "POST", token });
-  assert.equal(r.status, 409);
-
-  // Buying after the trial replaces it
-  const c = await call("/api/checkout", { method: "POST", token, body: { plan: "yearly" } });
-  assert.ok(c.body.checkoutUrl);
-  backend.pay(c.body.sessionId);
-  r = await call("/api/entitlement", { token });
-  assert.equal(r.body.entitlement.active, true);
-  assert.equal(r.body.entitlement.plan, "yearly");
-});
-
-test("FREE_TRIAL_DAYS sets the trial length", async () => {
-  const r = await call("/api/trial", { method: "POST", token: idToken(), env: env({ FREE_TRIAL_DAYS: "14" }) });
-  const days = (Date.parse(r.body.entitlement.accessUntil) - Date.now()) / 86400000;
-  assert.ok(days > 13.9 && days <= 14, String(days));
+test("hard paywall: nobody gets a free trial, not even with FREE_TRIAL_ENABLED", async () => {
+  const r = await call("/api/trial", { method: "POST", token: idToken(), env: env({ FREE_TRIAL_ENABLED: "on", FREE_TRIAL_DAYS: "14" }) });
+  assert.equal(r.status, 403);
 });
 
 test("Dodo setup needs a Cloudflare token for the Worker's own account", async () => {
@@ -280,7 +258,7 @@ test("signed webhooks grant and revoke access; unsigned ones are refused", async
   assert.equal(r.status, 401);
 });
 
-test("an expired subscriber renews from the paywall and cannot take the free trial", async () => {
+test("an expired subscriber renews from the paywall and gets no free trial", async () => {
   await sendWebhook({ type: "subscription.active", timestamp: new Date(Date.now() - 2000).toISOString(), data: sub() });
   await sendWebhook({ type: "subscription.expired", timestamp: new Date().toISOString(), data: sub({ status: "expired" }) });
   const token = idToken({ uid: "user-1", email: "amina@example.com" });
@@ -288,7 +266,7 @@ test("an expired subscriber renews from the paywall and cannot take the free tri
   assert.equal(r.body.entitlement.active, false);
   assert.equal(r.body.entitlement.provider, "dodo");
   r = await call("/api/trial", { method: "POST", token });
-  assert.equal(r.status, 409);
+  assert.equal(r.status, 403);
   r = await call("/api/checkout", { method: "POST", token, body: { plan: "yearly" }, country: "ID" });
   assert.equal(r.status, 200);
   assert.ok(r.body.checkoutUrl);
@@ -391,8 +369,11 @@ test("the APK only downloads through a signed link, and only for an account with
   r = await call("/api/android/download", { method: "POST", env: e });
   assert.equal(r.status, 401);
 
-  // With the free trial (or a paid plan) the link works.
-  assert.equal((await call("/api/trial", { method: "POST", token, env: e })).status, 200);
+  // No free trial: a paid plan is the only way to a link.
+  assert.equal((await call("/api/trial", { method: "POST", token, env: e })).status, 403);
+  r = await call("/api/android/download", { method: "POST", token, env: e });
+  assert.equal(r.status, 402);
+  await payFor(token, e);
   r = await call("/api/android/download", { method: "POST", token, env: e });
   assert.equal(r.status, 200);
   assert.equal(r.body.size, 4);
@@ -501,14 +482,18 @@ test("serves the apple-app-site-association file for the comeback link only", as
   assert.deepEqual(body.applinks.details[0].components, [{ "/": "/go/comeback*" }]);
 });
 
-test("free challenge join: invite credit and entitlement payload, but no APK without a plan", async () => {
+test("challenge join needs a paid plan; paid joiners get invite credit", async () => {
   const e = env({ APKS: { head: async () => ({ size: 10 }) } });
   const alice = idToken({ uid: "alice", email: "alice@example.com" });
   const bob = idToken({ uid: "bob", email: "bob@example.com" });
 
-  let r = await call("/api/android/download", { method: "POST", token: bob, env: e });
+  // Hard paywall: no plan, no challenge.
+  let r = await call("/api/challenge/join", { method: "POST", token: alice, body: {}, env: e });
   assert.equal(r.status, 402);
+  assert.equal(backend.docs.get("users/alice")?.challenge, undefined);
 
+  await payFor(alice, e);
+  await payFor(bob, e);
   r = await call("/api/challenge/join", { method: "POST", token: alice, body: {}, env: e });
   assert.equal(r.status, 200);
   const code = r.body.challenge.code;
@@ -521,17 +506,13 @@ test("free challenge join: invite credit and entitlement payload, but no APK wit
 
   r = await call("/api/entitlement", { token: bob, env: e });
   assert.equal(r.body.challenge.invitedBy, code);
-  assert.equal(r.body.entitlement.active, false);
-
-  // Hard paywall: joining the challenge does not unlock the APK.
-  r = await call("/api/android/download", { method: "POST", token: bob, env: e });
-  assert.equal(r.status, 402);
+  assert.equal(r.body.entitlement.active, true);
 
   r = await call("/api/challenge", { token: alice, env: e });
   assert.equal(r.body.friendsJoined, 1);
 });
 
-test("hard paywall: no free trial unless enabled, except CI QA accounts", async () => {
+test("hard paywall: no free trial, except CI QA accounts", async () => {
   const e = env({ FREE_TRIAL_ENABLED: undefined });
   let r = await call("/api/trial", { method: "POST", token: idToken({ uid: "u1", email: "someone@gmail.com" }), env: e });
   assert.equal(r.status, 403);

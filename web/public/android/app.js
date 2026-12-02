@@ -11,9 +11,9 @@ import {
 import { initAuth, authErrorMessage } from "/assets/auth.js";
 
 const ROUTE = ["welcome", "mechanism", "prayers", "goals", "pace", "loading", "plan", "account", "paywall"];
-// Exit offers, shown in turn when someone closes the paywall: a discounted weekly
-// plan, then a free trial with no card. They sit outside the progress route.
-const EXITS = ["offer"]; // hard paywall: no free trial without payment
+// The exit offer shown when someone closes the paywall: a discounted weekly plan.
+// It sits outside the progress route. Hard paywall: no free trial of any kind.
+const EXITS = ["offer"];
 const NO_BACK = new Set(["welcome", "loading", "plan", ...EXITS]);
 const PRAYERS = [
   { id: "fajr", name: "Fajr", ar: "الفجر" },
@@ -62,7 +62,6 @@ let config = { plans: [], geo: {} };
 let auth = null;
 let user = null;
 let ref = "";
-let trialUsed = false; // this account already had its free trial, or a paid plan
 let lapsed = false; // a paid plan that has ended: the paywall becomes "renew"
 let shownAt = Date.now();
 
@@ -112,7 +111,7 @@ function go(screen, { push = true } = {}) {
 
 /** The first exit offer from `from` onwards that hasn't been shown yet. */
 function nextExit(from = "offer") {
-  return EXITS.slice(EXITS.indexOf(from)).find((e) => !state.exitsSeen.includes(e) && !(e === "trial" && trialUsed)) || null;
+  return EXITS.slice(EXITS.indexOf(from)).find((e) => !state.exitsSeen.includes(e)) || null;
 }
 
 function closePaywall() {
@@ -162,8 +161,7 @@ function render() {
   if (EXITS.includes(state.screen)) {
     if (!state.exitsSeen.includes(state.screen)) state.exitsSeen.push(state.screen);
     save();
-    capture(state.screen === "offer" ? "web_exit_offer_viewed" : "web_free_trial_offer_viewed",
-      state.screen === "offer" ? { price: config.offer?.amount, currency: config.offer?.currency } : { days: config.freeTrialDays });
+    capture("web_exit_offer_viewed", { price: config.offer?.amount, currency: config.offer?.currency });
   }
 }
 
@@ -445,7 +443,6 @@ const SCREENS = {
     const cta = primary("continue", () => startCheckout(cta, error), { disabled: !plans.length, id: "checkout" });
     const weekly = plans.find((p) => p.plan === "weekly");
     const selected = plans.find((p) => p.plan === state.plan) || plans[0];
-    if (selected && selected.trialDays > 0) cta.textContent = t("Start my %d-day free trial", selected.trialDays);
 
     const planCard = (p) => {
       const isYearly = p.plan === "yearly";
@@ -467,7 +464,7 @@ const SCREENS = {
         h("span", { class: "name" }, t(isYearly ? "Yearly plan" : "Weekly")),
         h("span", { class: "meta", style: "display:block" },
           deal ? t("First year %@, then %@ yearly", money(deal.amount, deal.currency), price)
-            : p.trialDays > 0 ? t("%d days free, then %@", p.trialDays, price) : t(isYearly ? "Billed %@ annually" : "Billed %@ weekly", price))),
+            : t(isYearly ? "Billed %@ annually" : "Billed %@ weekly", price))),
       h("span", { class: "price" },
         t("%@/week", money(isYearly ? p.weeklyEquivalent : p.amount, p.currency))));
     };
@@ -519,27 +516,8 @@ const SCREENS = {
     ], [
       error,
       cta,
-      h("button", { class: "btn-link", type: "button", onclick: () => { capture("web_exit_offer_declined"); go(nextExit("trial") || "paywall"); } }, t("No thanks")),
+      h("button", { class: "btn-link", type: "button", onclick: () => { capture("web_exit_offer_declined"); go("paywall"); } }, t("No thanks")),
       h("div", { class: "trust" }, h("span", {}, svg(icons.card), t("Secure checkout by Dodo Payments"))),
-    ]);
-  },
-
-  trial() {
-    const days = config.freeTrialDays || 7;
-    const error = h("p", { class: "error", hidden: true, role: "alert" });
-    const cta = primary(t("Start my %d free days", days), () => startTrial(cta, error), { id: "start-trial" });
-    return screen([
-      h("div", { class: "moon", "aria-hidden": "true" }, "🌙"),
-      h("h1", {}, t("Ramadan is coming. Let's get you ready.")),
-      h("p", { class: "lede" }, t("We'd be happy to give you %d days of SalahAlarm for free, so you can build the habit before Ramadan begins.", days)),
-      h("div", { class: "card tint" },
-        h("ul", { class: "benefits", style: "margin:0" },
-          [t("Every feature, free for %d days", days), t("No card needed"), t("Nothing is charged when it ends")]
-            .map((b) => h("li", {}, svg(icons.check), b)))),
-    ], [
-      error,
-      cta,
-      h("button", { class: "btn-link", type: "button", onclick: () => { capture("web_free_trial_declined"); go("paywall"); } }, t("See plans instead")),
     ]);
   },
 };
@@ -573,12 +551,10 @@ async function signedIn(u, method) {
   go("paywall");
 }
 
-// Paying subscribers skip the paywall. Trial users see it (they may want to buy
-// now), but not the free-trial offer again.
+// Paying subscribers skip the paywall.
 async function alreadySubscribed(token) {
   try {
     const { entitlement } = await api("/api/entitlement", { token });
-    trialUsed = entitlement?.status === "trial" || entitlement?.provider === "dodo";
     lapsed = entitlement?.provider === "dodo" && !entitlement.active;
     if (lapsed) capture("web_renewal_paywall", { status: entitlement.status });
     if (entitlement?.active && entitlement.status !== "trial") {
@@ -599,7 +575,7 @@ async function startCheckout(btn, error, planId) {
   const plan = planId === "weeklyOffer" ? config.offer : config.plans.find((p) => p.plan === state.plan) || config.plans[0];
   btn.disabled = true;
   btn.replaceChildren(h("span", { class: "spinner" }), t("processing..."));
-  capture("web_checkout_started", { plan: plan?.plan, price: plan?.amount, currency: plan?.currency, trial_days: plan?.trialDays || 0 });
+  capture("web_checkout_started", { plan: plan?.plan, price: plan?.amount, currency: plan?.currency });
   try {
     const token = await user.token();
     const res = await api("/api/checkout", {
@@ -621,28 +597,6 @@ async function startCheckout(btn, error, planId) {
     error.hidden = false;
     btn.disabled = false;
     btn.replaceChildren(label);
-  }
-}
-
-async function startTrial(btn, error) {
-  error.hidden = true;
-  if (!user) return go("account");
-  const label = btn.textContent;
-  btn.disabled = true;
-  btn.replaceChildren(h("span", { class: "spinner" }), t("processing..."));
-  try {
-    const { entitlement } = await api("/api/trial", { method: "POST", token: await user.token() });
-    capture("web_free_trial_started", { days: config.freeTrialDays, until: entitlement?.accessUntil });
-    location.href = "/android/welcome/?trial=1";
-  } catch (err) {
-    capture("web_free_trial_failed", { status: err.status || 0 });
-    error.textContent = err.status === 409
-      ? t("This account has already used its free trial. Pick a plan to keep going.")
-      : navigator.onLine === false ? t("No internet connection. Please try again.") : t("Something went wrong. Please try again.");
-    error.hidden = false;
-    btn.disabled = false;
-    btn.replaceChildren(label);
-    if (err.status === 409) setTimeout(() => go("paywall"), 2500);
   }
 }
 
@@ -681,7 +635,6 @@ async function boot() {
   if ((state.screen === "paywall" || EXITS.includes(state.screen)) && !user) state.screen = "account";
   if (user && (state.screen === "paywall" || EXITS.includes(state.screen))) {
     if (await alreadySubscribed(await user.token())) return;
-    if (state.screen === "trial" && trialUsed) state.screen = "paywall";
   }
   history.replaceState({ screen: state.screen }, "");
   render();

@@ -58,15 +58,14 @@ await shot("account");
 await page.locator(".google-btn").click();
 await page.waitForSelector(".plans");
 await shot("paywall");
-// Closing the paywall walks the exit offers: discounted weekly, then the free trial.
+// Closing the paywall shows the one exit offer (discounted weekly), then back to plans.
+// Hard paywall: there is no free trial screen.
 await page.locator(".close-btn").click();
 await page.waitForSelector(".offer-card");
 await shot("exit-offer");
 await page.locator(".footer .btn-link").click();
-await page.waitForSelector("#start-trial");
-await shot("exit-trial");
-await page.locator(".footer .btn-link").click();
 await page.waitForSelector(".plans");
+if (await page.locator("#start-trial").count()) errors.push("a free trial is offered");
 await page.locator(".plan").nth(1).click();
 await shot("paywall-weekly");
 await page.locator("#checkout").click();
@@ -91,24 +90,6 @@ await shot("install");
 // Without a signed link the APK is not served.
 const bare = await page.request.get(`${base}/download/salahalarm.apk`, { maxRedirects: 0 });
 if (bare.status() !== 302) errors.push(`unsigned download returned ${bare.status()}`);
-
-// A second visitor takes the free trial.
-await context.clearCookies();
-await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem("sa_fakeauth", "1"); });
-await page.goto(`${base}/android/?fakeauth=1&resume=paywall&lang=${lang}`);
-await page.waitForSelector(".google-btn");
-await page.locator(".footer .btn-secondary, .btn-secondary").first().click();
-await page.fill("#f-email", "trial.user@example.com");
-await page.fill("#f-password", "secret123");
-await page.locator("form .btn-primary").click();
-await page.waitForSelector(".close-btn");
-await page.locator(".close-btn").click();
-await page.waitForSelector(".offer-card");
-await page.locator(".footer .btn-link").click();
-await page.locator("#start-trial").click();
-await page.waitForURL(/\/android\/welcome\//);
-await page.waitForSelector(".success-mark", { timeout: 15000 });
-await shot("welcome-trial");
 
 // A third visitor signs up but never pays: the install page has no download.
 await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); sessionStorage.setItem("sa_fakeauth", "1"); });

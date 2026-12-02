@@ -75,7 +75,7 @@ import java.io.File
 /*
  * The free 90-Day Ramadan Ready challenge (#ImRamadanReady), ported from iOS
  * RamadanChallengeViews.swift: the Home card, the details screen with joining,
- * invites and rules, the share image, and the free home for joiners without a plan.
+ * invites and rules, the share image, (only for accounts with a paid plan).
  */
 
 private val prayerEmoji = mapOf(
@@ -115,7 +115,7 @@ fun ChallengeCard(onOpen: () -> Unit) {
                 else tf("Ramadan is in %d days. Lock in all five prayers and walk in ready.", RamadanChallenge.daysUntilRamadan(today)),
             )
             if (RamadanChallenge.joiningOpen(today)) Text(
-                t("Join free"), color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                t("Join the challenge"), color = Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.green).padding(vertical = 10.dp),
             )
         } else if (progress.day == 0) {
@@ -168,7 +168,7 @@ fun ChallengeScreen(onBack: () -> Unit) {
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text(t("Be Ramadan ready in 90 days"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Secondary(t("Pray all five prayers on time every day from 10 November to 7 February, starting with Fajr. Free to join. No purchase needed."))
+            Secondary(t("Pray all five prayers on time every day from 10 November to 7 February, starting with Fajr."))
             counts.first?.takeIf { it > 0 }?.let { Text(tf("%d people have joined", it), color = Palette.green, fontWeight = FontWeight.SemiBold) }
 
             val e = enrollment
@@ -180,7 +180,7 @@ fun ChallengeScreen(onBack: () -> Unit) {
                     label = { Text(t("Got an invite code? (optional)")) }, modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let { Text(t(it), color = Palette.alarmRed, fontSize = 14.sp) }
-                PrimaryButton(t("Join the challenge free"), enabled = !joining) {
+                PrimaryButton(t("Join the challenge"), enabled = !joining) {
                     scope.launch {
                         joining = true
                         error = repo.joinChallenge(typed.ifBlank { null })
@@ -224,8 +224,6 @@ fun ChallengeScreen(onBack: () -> Unit) {
 
             SectionTitle(t("Rewards"))
             Bullets(
-                "3 friends join with your link and complete Day 1: 1 month of premium free",
-                "10 friends join with your link and complete Day 1: 1 year of premium free",
                 "Free Makkah Trip draw on 10 February 2027: an Umrah trip for 2",
                 "30 full days = 1 entry, 60 = 2, 90 = 3",
                 tf("Plus 1 entry for each friend who joins with your code and logs a full day (up to %d)", RamadanChallenge.MAX_REFERRAL_ENTRIES),
@@ -241,7 +239,6 @@ fun ChallengeScreen(onBack: () -> Unit) {
             Secondary(tf("%d grace days per phase, so one missed day doesn't end your challenge", RamadanChallenge.GRACE_DAYS_PER_PHASE), size = 13)
 
             TextButton(onClick = { openUrl(context, RamadanChallenge.RULES_URL) }) { Text(t("Official rules"), color = Palette.green) }
-            Secondary(t("Free to join. No purchase necessary, and a purchase does not improve your chances."), size = 12)
         }
     }
 }
@@ -386,7 +383,7 @@ fun shareChallenge(context: Context, progress: ChallengeProgress, code: String) 
     val file = File(dir, "ramadan-ready.png")
     file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-    val message = tf("I'm getting Ramadan ready in 90 days. Join me free: %@ %@", RamadanChallenge.inviteUrl(code), RamadanChallenge.HASHTAG)
+    val message = tf("I'm getting Ramadan ready in 90 days. Join me: %@ %@", RamadanChallenge.inviteUrl(code), RamadanChallenge.HASHTAG)
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)

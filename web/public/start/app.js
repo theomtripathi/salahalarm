@@ -42,10 +42,11 @@ const APPS = [
 ];
 
 // The route. `kind` drives analytics (question / insight / motion / setup / account / paywall).
+// Shortened 2 Dec 2026 from 22 screens: notAlone, yesterday, feeling, reminder,
+// sleeper, ramadanGoal and projection were cut (their screens remain below, unused).
 const ROUTE = [
-  "welcome", "missFajr", "whatHappens", "notAlone", "yesterday", "feeling", "reminder",
-  "mechanism", "distractions", "salahlock", "prayers", "sleeper", "goals", "ramadanGoal",
-  "projection", "proof", "commit", "building", "plan", "seat", "account", "paywall",
+  "welcome", "missFajr", "whatHappens", "mechanism", "distractions", "salahlock",
+  "prayers", "goals", "proof", "commit", "building", "plan", "seat", "account", "paywall",
 ];
 const EXITS = ["offer"];
 const NO_BACK = new Set(["welcome", "building", "plan", ...EXITS]);
@@ -411,7 +412,7 @@ const SCREENS = {
         },
       }, h("span", { class: "logo", style: `background:${a.bg}` }, a.l), a.name)));
     return screen([
-      kicker("Question 5"),
+      kicker("Question 3"),
       title("Which apps pull you away from prayer?"),
       lede("Tap all that apply."),
       grid,
@@ -475,7 +476,7 @@ const SCREENS = {
 
   goals() {
     const { list, cta } = multiGoals();
-    return screen([kicker("Question 7"), title("What do you want salah to change for you?"), lede("Choose up to 3."), list], cta);
+    return screen([kicker("Question 4"), title("What do you want salah to change for you?"), lede("Choose up to 3."), list], cta);
   },
 
   ramadanGoal() {

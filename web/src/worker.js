@@ -7,14 +7,14 @@
 //   /api/config              geo, price tier, prayer times, public client config
 //   /api/profile             save onboarding answers to users/{uid} (same fields as iOS)
 //   /api/checkout            create a Dodo Payments checkout session
-//   /api/trial               start the no-card free trial (last exit offer, once per account)
+//   /api/trial               QA only: a 7-day pass for the CI emulator's throwaway accounts
 //   /api/entitlement         is this Firebase user premium? (confirms a fresh checkout too)
 //   /api/portal              Dodo customer portal link (cancel, change card)
 //   /api/webhooks/dodo       Dodo Payments webhooks → entitlements/{uid}
 //   /api/app-login           one-time code that signs the installed app into this account
 //   /api/app-login/redeem    the app trades that code for a Firebase custom token
 //   /api/android/latest      newest APK version, for the in-app update prompt
-//   /api/android/download    a 30-minute APK link, only for accounts with an active plan or trial
+//   /api/android/download    a 30-minute APK link, only for accounts with an active paid plan
 //   /api/admin/dodo-setup    one-time: create the Dodo products + webhook (Cloudflare token holders only)
 //   /api/admin/dodo-products create a fresh set of products at the current TIERS prices (same auth)
 //   /api/admin/dodo-discount create a Dodo discount from DISCOUNTS in pricing.js (same auth)
@@ -161,19 +161,6 @@ function dodo(env) {
   return new Dodo({ apiKey: env.DODO_PAYMENTS_API_KEY, environment: env.DODO_ENVIRONMENT || "test_mode" });
 }
 
-// Length of the no-card trial offered after both paywall exits.
-function freeTrialDays(env) {
-  const days = Number(env.FREE_TRIAL_DAYS || 7);
-  return Number.isFinite(days) && days > 0 ? Math.min(days, 30) : 7;
-}
-
-function trialDays(env) {
-  try {
-    return JSON.parse(env.TRIAL_DAYS || "{}");
-  } catch {
-    return {};
-  }
-}
 
 function capture(env, ctx, event, distinctId, properties) {
   if (!env.POSTHOG_KEY) return;
@@ -212,7 +199,6 @@ async function config(request, env, ctx) {
     plans,
     offer,
     discount,
-    freeTrialDays: freeTrialDays(env),
     schedule,
     lang,
     firebase: {
@@ -248,7 +234,7 @@ export function preferredLang(acceptLanguage, country) {
 // pricing is on. Cached per country for six hours; falls back to USD list prices.
 async function localPrices(env, ctx, tier, country) {
   const regular = displayOffer(tier, country);
-  const fallback = { plans: displayPlans(tier, { trialDays: trialDays(env), country }), offer: regular };
+  const fallback = { plans: displayPlans(tier, { country }), offer: regular };
   if (!env.DODO_PAYMENTS_API_KEY || env.PRICE_PREVIEW === "off" || !country) return fallback;
   const products = parseProducts(env.PRODUCTS);
   const cache = typeof caches !== "undefined" ? caches.default : null;
@@ -279,7 +265,6 @@ async function localPrices(env, ctx, tier, country) {
           currency,
           amount,
           weeklyEquivalent: p.plan === "yearly" ? amount / 52 : amount,
-          trialDays: preview.trial_period_days ?? p.trialDays,
         };
       }),
     )));
@@ -341,13 +326,12 @@ async function checkout(request, env, ctx, url) {
 
   const db = firestore(env);
   const existing = await db.get(`entitlements/${u.uid}`);
-  // Someone on the free trial can still buy; a paying subscriber can't buy twice.
+  // A paying subscriber can't buy twice.
   if (isActive(existing) && existing.provider !== "trial") return json({ alreadyActive: true, entitlement: publicEntitlement(existing) });
 
   const origin = env.PUBLIC_ORIGIN || url.origin;
   const lang = LANGS.includes(body.lang) ? body.lang : "en";
   const ref = String(body.ref || "").slice(0, 60);
-  const days = Number(trialDays(env)[plan] || 0);
   const discount = discountFor(body.discount, plan);
   // The salahalarm.com onboarding (/start/) returns to its own post-payment flow.
   const home = body.flow === "start";
@@ -360,7 +344,7 @@ async function checkout(request, env, ctx, url) {
     // Backing out of checkout counts as closing the paywall: show the next exit offer.
     cancel_url: home
       ? `${origin}/start/?resume=paywall&exit=${plan === "weeklyOffer" ? "done" : "offer"}`
-      : `${origin}/android/?resume=paywall&exit=${plan === "weeklyOffer" ? "trial" : "offer"}`,
+      : `${origin}/android/?resume=paywall&exit=${plan === "weeklyOffer" ? "done" : "offer"}`,
     metadata: {
       uid: u.uid, app_user_id: u.uid, plan, tier: product.tier, country: g.country || "", ref, lang,
       source: home ? "home_web" : "android_web", ...(affiliate && { affiliate }), ...(discount && { discount: discount.code }),
@@ -368,7 +352,6 @@ async function checkout(request, env, ctx, url) {
     ...(discount && { discount_codes: [discount.code] }),
     customization: { force_language: lang, theme: "light", show_order_details: true },
     feature_flags: { redirect_immediately: true, allow_discount_code: true, allow_customer_editing_email: !u.email },
-    ...(days > 0 && { subscription_data: { trial_period_days: days } }),
   });
 
   await db.merge(`users/${u.uid}`, { lastWebCheckout: { sessionId: session.session_id, plan, tier: product.tier, at: new Date() } });
@@ -380,10 +363,10 @@ async function checkout(request, env, ctx, url) {
 
 async function startTrial(request, env, ctx) {
   const u = await user(request, env);
-  // Hard paywall: the no-card free trial is off unless FREE_TRIAL_ENABLED is set.
-  // (Throwaway accounts from the CI emulator QA still get one, so QA can reach the full app.)
+  // Hard paywall: there is no free trial. Only throwaway accounts from the CI
+  // emulator QA get a short pass, so QA can reach the full app.
   const qa = /@salahalarm-qa\.test$/i.test(u.email || "");
-  if (env.FREE_TRIAL_ENABLED !== "on" && !qa) return json({ error: "free trial not offered" }, 403);
+  if (!qa) return json({ error: "free trial not offered" }, 403);
   const db = firestore(env);
   const existing = await db.get(`entitlements/${u.uid}`);
   if (isActive(existing)) return json({ entitlement: publicEntitlement(existing), alreadyActive: true });
@@ -392,7 +375,7 @@ async function startTrial(request, env, ctx) {
   if (profile?.freeTrialStartedAt || existing?.provider === "dodo") return json({ error: "trial already used" }, 409);
 
   const now = Date.now();
-  const days = freeTrialDays(env);
+  const days = 7;
   const ent = trialEntitlement(u, days, now);
   await db.merge(`entitlements/${u.uid}`, ent);
   await db.merge(`users/${u.uid}`, { freeTrialStartedAt: new Date(now), freeTrialDays: days });
@@ -559,12 +542,17 @@ async function entitlement(request, env, url) {
   return json({ entitlement: publicEntitlement(ent), challenge });
 }
 
-// ---- 90-Day Ramadan Ready challenge (free) -------------------------------------
+// ---- 90-Day Ramadan Ready challenge (paid plans only) ----------------------------
 
 async function challengeJoin(request, env, ctx) {
   const u = await user(request, env);
   const body = await readJson(request);
   const db = firestore(env);
+  // Hard paywall: joining the challenge needs an active paid plan.
+  const ent = await db.get(`entitlements/${u.uid}`);
+  if (!isActive(ent) || ent.provider === "trial") {
+    return json({ error: "a paid plan is needed to join the challenge", paywall: "/android/?resume=paywall" }, 402);
+  }
   const { challenge, created } = await joinChallenge(db, u.uid, { invite: body.invite });
   if (created) {
     capture(env, ctx, "challenge_joined", u.uid, {
@@ -808,8 +796,7 @@ async function downloadLink(request, env) {
   const u = await user(request, env);
   const db = firestore(env);
   const ent = await db.get(`entitlements/${u.uid}`);
-  // Paid, trial, or joined the free Ramadan challenge (the app then runs its free tier).
-  // Hard paywall: only a paid plan (or a trial already running) unlocks the APK.
+  // Hard paywall: only an active plan unlocks the APK.
   if (!isActive(ent)) return json({ error: "no active plan", paywall: "/android/?resume=paywall" }, 402);
   let size = null;
   if (env.APKS) size = (await env.APKS.head(APK_KEY))?.size ?? null;

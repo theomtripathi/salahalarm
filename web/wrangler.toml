@@ -54,8 +54,6 @@ APP_STORE_URL = "https://apps.apple.com/app/apple-store/id6758457826?pt=12848703
 DODO_ENVIRONMENT = "live_mode"
 # Dodo product ids per price tier and plan (see src/pricing.js and scripts/dodo-setup.mjs)
 PRODUCTS = '{"t1":{"yearly":"pdt_0NrtK9mQQURZpm7bHIKDi","weekly":"pdt_0NrtK9qj5ISl5szCRq4ty","weeklyOffer":"pdt_0NrtK9uwTTSijBPYsUc6j"},"t2":{"yearly":"pdt_0NrtK9yNVN5xvyexGRH2E","weekly":"pdt_0NrtKA1pLY4eRp7keM00L","weeklyOffer":"pdt_0NrtKA6YSqWdXJxZFYoXT"},"t3":{"yearly":"pdt_0NrtKA9xENFOoUkNU1ZGu","weekly":"pdt_0NrtKADKU94TrHtZFD00e","weeklyOffer":"pdt_0NrtKAGvLvGz44YFSgPtb"},"IN":{"yearly":"pdt_0NrtKKfTU212frqGzXPtE","weekly":"pdt_0NrtKKjdt4OyMeNApXnaw","weeklyOffer":"pdt_0NrtKKnlE7aRZc5BKiQ2U"},"ID":{"yearly":"pdt_0NrtKKs4d9IlefEqluLTj","weekly":"pdt_0NrtKKw9jM0QyY1vEnVg1","weeklyOffer":"pdt_0NrtKL0IZWVgaHDyw2Xzz"},"BD":{"yearly":"pdt_0NrtKL3T1Nt888pBN2lxk","weekly":"pdt_0NrtKL6sYPfdEvhO75je1","weeklyOffer":"pdt_0NrtKLA8FFpIQZZtmKYoA"},"EG":{"yearly":"pdt_0NrtKLDNwxpk66LOUhJuM","weekly":"pdt_0NrtKLGixiOft5cRjJFck","weeklyOffer":"pdt_0NrtKLJkJlSvNuUplhrsw"},"NG":{"yearly":"pdt_0NrtKLOrboaZiyeQHQt9C","weekly":"pdt_0NrtKLRpwGjxd1CgTzxLh","weeklyOffer":"pdt_0NrtKLVIWLhqcJ17tojJU"}}'
-# Free-trial days per plan, e.g. '{"yearly":3}'. Empty means charge today.
-TRIAL_DAYS = '{}'
 
 # RevenueCat entitlement granted to iPhone buyers who pay on the web (project "sonn apps").
 REVENUECAT_ENTITLEMENT = "sonn apps Pro"
