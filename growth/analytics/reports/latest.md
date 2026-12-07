@@ -37,6 +37,7 @@
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 # Salah Alarm daily brief, 2026-10-27
 =======
 # Salah Alarm daily brief, 2026-10-28
@@ -154,6 +155,9 @@
 >>>>>>> Stashed changes
 =======
 # Salah Alarm daily brief, 2026-12-06
+>>>>>>> Stashed changes
+=======
+# Salah Alarm daily brief, 2026-12-07
 >>>>>>> Stashed changes
 
 ## 1. Funnel: is the app turning installs into money?
